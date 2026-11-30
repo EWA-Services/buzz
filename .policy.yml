@@ -30,7 +30,7 @@ approval_rules:
         has_valid_signatures: true
   - name: engineering review pool approval
     description: >-
-      Requires 2 approvals from Backend Engineering, Data Engineering, Frontend Engineering,
+      Requires 1 approval from Backend Engineering, Data Engineering, Frontend Engineering,
       Platform Engineering, or Engineering Leads for all PRs to main
     if:
       targets_branch:
@@ -54,7 +54,7 @@ approval_rules:
         # Use requires.count to avoid requesting every eligible team.
         mode: random-users
     requires: &approval_requirements_3
-      count: 2
+      count: 1
       teams:
         - EWA-Services/data-engineering
         - EWA-Services/engineering-backend
