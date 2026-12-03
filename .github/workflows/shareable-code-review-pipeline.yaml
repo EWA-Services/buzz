@@ -162,7 +162,8 @@ jobs:
           AI-powered reviews use the repository's configured AI reviewer and the canonical `finn-pr-review` skill.
 
           **How to trigger a review:**
-          - Comment `/review` for a full PR inspection, with optional context after the command
+          - Comment `/review` to review the PR, with optional context for the reviewer after the command. An unchanged diff reuses an earlier approval or change request
+          - Comment `/full-review` to review the whole PR again, even when the diff is unchanged
           - Mention `@finn-codex` in a PR comment or inline thread to ask a question
           - An authorized approver can comment exactly `/ai-review-override` to accept the current PR head without another AI inspection
           - Comment exactly `/ai-review-breaker-reset` to resume a paused AI review:
