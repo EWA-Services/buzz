@@ -1518,7 +1518,7 @@ jobs:
 
       - name: Select Claude OAuth token
         id: claude-token
-        if: steps.tier.outputs.tier != ''
+        if: steps.tier.outputs.tier != '' && inputs.review_engine == 'claude'
         continue-on-error: true
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -1526,10 +1526,26 @@ jobs:
         run: python3 ewa-actions/scripts/code_review/code_review_claude_token.py
 
       - name: Install Claude CLI
-        if: steps.tier.outputs.tier != ''
+        if: steps.tier.outputs.tier != '' && inputs.review_engine == 'claude'
         run: |
           npm install --prefix "$RUNNER_TEMP/claude-cli" -g --ignore-scripts=false @anthropic-ai/claude-code@2.1.280
           echo "$RUNNER_TEMP/claude-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Install Codex CLI
+        if: steps.tier.outputs.tier != '' && inputs.review_engine != 'claude'
+        env:
+          CODEX_VERSION: ${{ needs.resolve-context.outputs.codex_version }}
+        run: python3 ewa-actions/scripts/code_review/code_review_tooling.py install-codex
+
+      - name: Configure Codex authentication
+        if: steps.tier.outputs.tier != '' && inputs.review_engine != 'claude'
+        env:
+          CODEX_HOME: ${{ runner.temp }}/risk-codex-home
+          HOME: ${{ runner.temp }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+        run: |
+          test -n "$CODEX_AUTH_JSON"
+          python3 ewa-actions/scripts/code_review/code_review_codex.py authenticate
 
       - name: Grade risk and post the route
         if: steps.tier.outputs.tier != ''
@@ -1537,8 +1553,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.route-token.outputs.token }}
           CLAUDE_CODE_OAUTH_TOKEN: >-
-            ${{ (steps.claude-token.outputs.slot == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_2
-            || secrets.CLAUDE_CODE_OAUTH_TOKEN) }}
+            ${{ inputs.review_engine == 'claude' && (steps.claude-token.outputs.slot == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_2
+            || secrets.CLAUDE_CODE_OAUTH_TOKEN) || '' }}
+          CODEX_HOME: ${{ runner.temp }}/risk-codex-home
+          RISK_MODEL: ${{ inputs.review_engine == 'claude' && 'claude-opus-5-5' || needs.resolve-context.outputs.codex_model }}
+          RISK_EFFORT: ${{ inputs.review_engine == 'claude' && 'high' || needs.resolve-context.outputs.codex_reasoning_effort }}
           TARGET_REPOSITORY: ${{ github.repository }}
           TARGET_PR_NUMBER: ${{ needs.resolve-context.outputs.target_pr_number }}
           REVIEWED_HEAD_SHA: >-
@@ -1560,5 +1579,8 @@ jobs:
             --pr "$TARGET_PR_NUMBER" \
             --head-sha "$REVIEWED_HEAD_SHA" \
             --tier "$REPOSITORY_TIER" \
-            --verdict "$FINAL_VERDICT"
+            --verdict "$FINAL_VERDICT" \
+            --engine "$AI_REVIEW_ENGINE" \
+            --model "$RISK_MODEL" \
+            --effort "$RISK_EFFORT"
 # yamllint enable rule:line-length
