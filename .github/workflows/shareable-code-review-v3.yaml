@@ -107,7 +107,33 @@ on:
 permissions: {}
 
 jobs:
+  choose-engine:
+    runs-on: ${{ inputs.runner }}
+    permissions: {}
+    outputs:
+      engine: ${{ steps.engine.outputs.engine }}
+    steps:
+      - name: Checkout EWA-Actions helper
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3
+        with:
+          repository: EWA-Services/EWA-Actions
+          ref: ${{ inputs.actions_ref }}
+          path: .ewa-actions-engine-helper
+          sparse-checkout: scripts/code_review
+          token: ${{ secrets.FINN_DEVOPS_PERSONAL_ACCESS_TOKEN }}
+          persist-credentials: false
+
+      - name: Choose review engine
+        id: engine
+        env:
+          AI_REVIEW_VERSION: ${{ inputs.review_version }}
+          AI_REVIEW_ENGINE: ${{ vars.AI_REVIEW_ENGINE }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+        run: python3 .ewa-actions-engine-helper/scripts/code_review/code_review_claude_token.py engine
+
   review:
+    needs: choose-engine
     uses: ./.github/workflows/shareable-code-review-pipeline.yaml
     permissions:
       actions: write
@@ -116,7 +142,7 @@ jobs:
       pull-requests: write
     with:
       review_version: ${{ inputs.review_version }}
-      review_engine: ${{ vars.AI_REVIEW_ENGINE == 'claude' && 'claude' || 'codex' }}
+      review_engine: ${{ needs.choose-engine.outputs.engine }}
       actions_ref: ${{ inputs.actions_ref }}
       runner: ${{ inputs.runner }}
       pr_number: ${{ inputs.pr_number }}
