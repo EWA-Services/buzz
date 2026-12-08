@@ -17,14 +17,37 @@ on:
 permissions: {}
 
 jobs:
+  release-only:
+    if: >-
+      vars.RELEASE_ONLY_SKIP == 'true' &&
+      github.event.pull_request.user.login == 'finn-devops' &&
+      startsWith(github.event.pull_request.head.ref, 'release-please--')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      qualified: ${{ steps.classify.outputs.qualified }}
+    steps:
+      - name: Classify a release-only pull request
+        id: classify
+        uses: EWA-Services/EWA-Actions/.github/actions/release-only-classifier@main
+        with:
+          enabled: ${{ vars.RELEASE_ONLY_SKIP }}
+
   ai-assistance-disclosure:
     # The check reads only the ai-assisted and not-ai-assisted labels, so other
     # label changes skip it. The skip is on this caller job on purpose: a skipped
     # caller reports the check name `ai-assistance-disclosure`, not the required
     # `ai-assistance-disclosure / AI Label Check`, so PolicyBot keeps the last result.
+    needs: release-only
     if: >-
-      (github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
-      contains(fromJSON('["ai-assisted", "not-ai-assisted"]'), github.event.label.name)
+      ${{
+        !cancelled() && needs.release-only.outputs.qualified != 'true' &&
+        (
+          (github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+          contains(fromJSON('["ai-assisted", "not-ai-assisted"]'), github.event.label.name)
+        )
+      }}
     uses: EWA-Services/EWA-Actions/.github/workflows/shareable-ai-label-check.yml@main
     permissions:
       contents: read
