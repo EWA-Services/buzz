@@ -18,8 +18,27 @@ concurrency:
 permissions: {}
 
 jobs:
+  release-only:
+    if: >-
+      vars.RELEASE_ONLY_SKIP == 'true' &&
+      github.event.pull_request.user.login == 'finn-devops' &&
+      startsWith(github.event.pull_request.head.ref, 'release-please--')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      qualified: ${{ steps.classify.outputs.qualified }}
+    steps:
+      - name: Classify a release-only pull request
+        id: classify
+        uses: EWA-Services/EWA-Actions/.github/actions/release-only-classifier@main
+        with:
+          enabled: ${{ vars.RELEASE_ONLY_SKIP }}
+
   validate-pr-title-and-description:
     name: Validate PR Title and Description
+    needs: release-only
+    if: ${{ !cancelled() && needs.release-only.outputs.qualified != 'true' }}
     runs-on: finn-runners
     permissions:
       contents: read
