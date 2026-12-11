@@ -8,9 +8,9 @@ on:
   workflow_call:
     inputs:
       review_version:
-        description: Claude review version to run (3, 4, 5, 6, or AGENT_RESOURCES_V1)
+        description: Claude review version to run (6 or AGENT_RESOURCES_V1)
         required: false
-        default: "3"
+        default: "6"
         type: string
       actions_ref:
         description: EWA-Actions ref to check out for CI helper scripts
