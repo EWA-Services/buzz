@@ -1471,7 +1471,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      graded: ${{ steps.grade.outputs.graded }}
+      graded_artifact_id: ${{ steps.upload-grade.outputs.artifact-id }}
     steps:
       - name: Create EWA-Actions checkout token
         id: ewa-actions-token
@@ -1571,7 +1571,15 @@ jobs:
             --engine "$AI_REVIEW_ENGINE" \
             --model "$RISK_MODEL" \
             --effort "$RISK_EFFORT"
-          echo "graded=$(base64 -w0 "$RUNNER_TEMP/graded.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload merge risk grade
+        id: upload-grade
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: risk-grade-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/graded.json
+          retention-days: 1
+          if-no-files-found: error
 
   risk-route:
     name: Post the review route
@@ -1623,13 +1631,20 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: read
           permission-checks: write
+          permission-issues: write
           permission-pull-requests: write
+
+      - name: Download merge risk grade
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          artifact-ids: ${{ needs.risk-grade.outputs.graded_artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
 
       - name: Post the review route
         working-directory: ewa-actions
         env:
           GH_TOKEN: ${{ steps.route-token.outputs.token }}
-          GRADED: ${{ needs.risk-grade.outputs.graded }}
           RISK_ROUTE_AI_ONLY: ${{ vars.RISK_ROUTE_AI_ONLY }}
           LOW_RISK_PR_CHAT_WEBHOOK_URL: ${{ secrets.LOW_RISK_PR_CHAT_WEBHOOK_URL }}
           TARGET_REPOSITORY: ${{ github.repository }}
@@ -1643,7 +1658,6 @@ jobs:
             || needs.ai-review-check-start.outputs.reused_verdict) || 'overridden' }}
         run: |
           set -euo pipefail
-          printf '%s' "$GRADED" | base64 -d > "$RUNNER_TEMP/graded.json"
           python3 -m scripts.merge_risk.route_pr post \
             --repo "$TARGET_REPOSITORY" \
             --pr "$TARGET_PR_NUMBER" \
