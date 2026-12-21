@@ -616,9 +616,7 @@ jobs:
 
       - name: Install Claude CLI
         if: inputs.review_engine == 'claude'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/claude-cli" -g --ignore-scripts=false @anthropic-ai/claude-code@2.1.280
-          echo "$RUNNER_TEMP/claude-cli/bin" >> "$GITHUB_PATH"
+        run: python3 "${RUNNER_TEMP}/scripts/code_review/code_review_tooling.py" install-claude
 
       - name: Configure Codex authentication
         id: codex-auth
@@ -1496,9 +1494,7 @@ jobs:
 
       - name: Install Claude CLI
         if: inputs.review_engine == 'claude'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/claude-cli" -g --ignore-scripts=false @anthropic-ai/claude-code@2.1.280
-          echo "$RUNNER_TEMP/claude-cli/bin" >> "$GITHUB_PATH"
+        run: python3 ewa-actions/scripts/code_review/code_review_tooling.py install-claude
 
       - name: Install Codex CLI
         if: inputs.review_engine != 'claude'
