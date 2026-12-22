@@ -130,6 +130,7 @@ jobs:
         env:
           AI_REVIEW_VERSION: ${{ inputs.review_version }}
           AI_REVIEW_ENGINE: ${{ vars.AI_REVIEW_ENGINE }}
+          AI_REVIEW_CLAUDE_MAX_UTILIZATION: ${{ vars.AI_REVIEW_CLAUDE_MAX_UTILIZATION }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
         run: python3 .ewa-actions-engine-helper/scripts/code_review/code_review_claude_token.py engine
