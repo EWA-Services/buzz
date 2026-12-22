@@ -1423,218 +1423,86 @@ jobs:
           APP_TOKEN: ${{ steps.finn-ai-coder-token.outputs.token }}
         run: bash ewa-actions/scripts/show_api_budget.sh finish-end
 
-  risk-grade:
-    name: Grade merge risk
+  risk:
     needs:
       - resolve-context
       - ai-review-check-start
       - ai-review-check-finish
     if: >-
       ${{
-        always() &&
+        always() && !cancelled() &&
         ((needs.ai-review-check-finish.result == 'success' &&
         needs.ai-review-check-finish.outputs.published_head_sha != '' &&
         needs.ai-review-check-finish.outputs.newer_head == '') ||
         (needs.ai-review-check-start.result == 'success' &&
         needs.ai-review-check-start.outputs.action == 'skip_unchanged'))
       }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
+    uses: ./.github/workflows/shareable-code-review-risk.yaml
     permissions:
       contents: read
-    outputs:
-      graded_artifact_id: ${{ steps.upload-grade.outputs.artifact-id }}
-    steps:
-      - name: Create EWA-Actions checkout token
-        id: ewa-actions-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
-        with:
-          client-id: ${{ vars.FINN_AI_CODER_GITHUB_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
-          owner: EWA-Services
-          repositories: EWA-Actions
-          permission-contents: read
+    with:
+      actions_ref: ${{ inputs.actions_ref }}
+      runner: ${{ inputs.runner }}
+      pr_number: ${{ needs.resolve-context.outputs.target_pr_number }}
+      head_sha: ${{ needs.ai-review-check-finish.outputs.published_head_sha || needs.ai-review-check-start.outputs.head_sha }}
+      verdict: ${{ needs.resolve-context.outputs.review_override_actor == '' && (needs.ai-review-check-finish.outputs.final_verdict || needs.ai-review-check-start.outputs.reused_verdict) || 'overridden' }}
+      review_engine: ${{ inputs.review_engine }}
+      codex_version: ${{ needs.resolve-context.outputs.codex_version }}
+      codex_model: ${{ needs.resolve-context.outputs.codex_model }}
+      codex_reasoning_effort: ${{ needs.resolve-context.outputs.codex_reasoning_effort }}
+    secrets:
+      FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+      LOW_RISK_PR_CHAT_WEBHOOK_URL: ${{ secrets.LOW_RISK_PR_CHAT_WEBHOOK_URL }}
 
-      - name: Checkout EWA-Actions helper
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3
-        with:
-          repository: EWA-Services/EWA-Actions
-          ref: ${{ inputs.actions_ref }}
-          path: ewa-actions
-          token: ${{ steps.ewa-actions-token.outputs.token }}
-          persist-credentials: false
-
-      - name: Create read-only finn-ai-coder token for the reviewed repository
-        id: grader-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
-        with:
-          client-id: ${{ vars.FINN_AI_CODER_GITHUB_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-pull-requests: read
-          permission-issues: read
-          permission-checks: read
-          permission-actions: read
-
-      - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
-        with:
-          node-version: "22"
-
-      - name: Select Claude OAuth token
-        id: claude-token
-        if: inputs.review_engine == 'claude'
-        continue-on-error: true
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
-        run: python3 ewa-actions/scripts/code_review/code_review_claude_token.py
-
-      - name: Install Claude CLI
-        if: inputs.review_engine == 'claude'
-        run: python3 ewa-actions/scripts/code_review/code_review_tooling.py install-claude
-
-      - name: Install Codex CLI
-        if: inputs.review_engine != 'claude'
-        env:
-          CODEX_VERSION: ${{ needs.resolve-context.outputs.codex_version }}
-        run: python3 ewa-actions/scripts/code_review/code_review_tooling.py install-codex
-
-      - name: Configure Codex authentication
-        if: inputs.review_engine != 'claude'
-        env:
-          CODEX_HOME: ${{ runner.temp }}/risk-codex-home
-          HOME: ${{ runner.temp }}
-          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
-        run: |
-          test -n "$CODEX_AUTH_JSON"
-          python3 ewa-actions/scripts/code_review/code_review_codex.py authenticate
-
-      - name: Grade merge risk
-        id: grade
-        working-directory: ewa-actions
-        env:
-          GH_TOKEN: ${{ steps.grader-token.outputs.token }}
-          CLAUDE_CODE_OAUTH_TOKEN: >-
-            ${{ inputs.review_engine == 'claude' && (steps.claude-token.outputs.slot == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN_2
-            || secrets.CLAUDE_CODE_OAUTH_TOKEN) || '' }}
-          CODEX_HOME: ${{ runner.temp }}/risk-codex-home
-          RISK_MODEL: ${{ inputs.review_engine == 'claude' && 'claude-opus-5-5' || needs.resolve-context.outputs.codex_model }}
-          RISK_EFFORT: ${{ inputs.review_engine == 'claude' && 'high' || needs.resolve-context.outputs.codex_reasoning_effort }}
-          TARGET_REPOSITORY: ${{ github.repository }}
-          TARGET_PR_NUMBER: ${{ needs.resolve-context.outputs.target_pr_number }}
-          REVIEWED_HEAD_SHA: >-
-            ${{ needs.ai-review-check-finish.outputs.published_head_sha
-            || needs.ai-review-check-start.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
-          python3 -m scripts.merge_risk.route_pr grade \
-            --repo "$TARGET_REPOSITORY" \
-            --pr "$TARGET_PR_NUMBER" \
-            --head-sha "$REVIEWED_HEAD_SHA" \
-            --engine "$AI_REVIEW_ENGINE" \
-            --model "$RISK_MODEL" \
-            --effort "$RISK_EFFORT"
-
-      - name: Upload merge risk grade
-        id: upload-grade
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: risk-grade-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/graded.json
-          retention-days: 1
-          if-no-files-found: error
-
-  risk-route:
-    name: Post the review route
-    needs:
-      - resolve-context
-      - ai-review-check-start
-      - ai-review-check-finish
-      - risk-grade
-    if: >-
-      ${{
-        always() &&
-        (needs.risk-grade.result == 'success' || needs.risk-grade.result == 'failure') &&
-        ((needs.ai-review-check-finish.result == 'success' &&
-        needs.ai-review-check-finish.outputs.published_head_sha != '' &&
-        needs.ai-review-check-finish.outputs.newer_head == '') ||
-        (needs.ai-review-check-start.result == 'success' &&
-        needs.ai-review-check-start.outputs.action == 'skip_unchanged'))
-      }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 10
+  risk-retry:
+    needs: [resolve-context, ai-review-check-start, ai-review-check-finish, risk]
+    if: ${{ always() && !cancelled() && needs.risk.outputs.retry == 'true' }}
+    uses: ./.github/workflows/shareable-code-review-risk.yaml
     permissions:
       contents: read
-    steps:
-      - name: Create EWA-Actions checkout token
-        id: ewa-actions-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
-        with:
-          client-id: ${{ vars.FINN_AI_CODER_GITHUB_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
-          owner: EWA-Services
-          repositories: EWA-Actions
-          permission-contents: read
+    with:
+      attempt: "2"
+      actions_ref: ${{ inputs.actions_ref }}
+      runner: ${{ inputs.runner }}
+      pr_number: ${{ needs.resolve-context.outputs.target_pr_number }}
+      head_sha: ${{ needs.ai-review-check-finish.outputs.published_head_sha || needs.ai-review-check-start.outputs.head_sha }}
+      verdict: ${{ needs.resolve-context.outputs.review_override_actor == '' && (needs.ai-review-check-finish.outputs.final_verdict || needs.ai-review-check-start.outputs.reused_verdict) || 'overridden' }}
+      review_engine: ${{ inputs.review_engine }}
+      codex_version: ${{ needs.resolve-context.outputs.codex_version }}
+      codex_model: ${{ needs.resolve-context.outputs.codex_model }}
+      codex_reasoning_effort: ${{ needs.resolve-context.outputs.codex_reasoning_effort }}
+    secrets:
+      FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+      LOW_RISK_PR_CHAT_WEBHOOK_URL: ${{ secrets.LOW_RISK_PR_CHAT_WEBHOOK_URL }}
 
-      - name: Checkout EWA-Actions helper
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3
-        with:
-          repository: EWA-Services/EWA-Actions
-          ref: ${{ inputs.actions_ref }}
-          path: ewa-actions
-          token: ${{ steps.ewa-actions-token.outputs.token }}
-          persist-credentials: false
+  risk-final:
+    needs: [resolve-context, ai-review-check-start, ai-review-check-finish, risk-retry]
+    if: ${{ always() && !cancelled() && needs.risk-retry.outputs.retry == 'true' }}
+    uses: ./.github/workflows/shareable-code-review-risk.yaml
+    permissions:
+      contents: read
+    with:
+      attempt: "3"
+      actions_ref: ${{ inputs.actions_ref }}
+      runner: ${{ inputs.runner }}
+      pr_number: ${{ needs.resolve-context.outputs.target_pr_number }}
+      head_sha: ${{ needs.ai-review-check-finish.outputs.published_head_sha || needs.ai-review-check-start.outputs.head_sha }}
+      verdict: ${{ needs.resolve-context.outputs.review_override_actor == '' && (needs.ai-review-check-finish.outputs.final_verdict || needs.ai-review-check-start.outputs.reused_verdict) || 'overridden' }}
+      review_engine: ${{ inputs.review_engine }}
+      codex_version: ${{ needs.resolve-context.outputs.codex_version }}
+      codex_model: ${{ needs.resolve-context.outputs.codex_model }}
+      codex_reasoning_effort: ${{ needs.resolve-context.outputs.codex_reasoning_effort }}
+    secrets:
+      FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+      LOW_RISK_PR_CHAT_WEBHOOK_URL: ${{ secrets.LOW_RISK_PR_CHAT_WEBHOOK_URL }}
 
-      - name: Create finn-ai-coder token for the reviewed repository
-        id: route-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
-        with:
-          client-id: ${{ vars.FINN_AI_CODER_GITHUB_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-checks: write
-          permission-issues: write
-          permission-pull-requests: write
-
-      - name: Download merge risk grade
-        if: needs.risk-grade.result == 'success'
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          artifact-ids: ${{ needs.risk-grade.outputs.graded_artifact_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}
-
-      - name: Post the review route
-        working-directory: ewa-actions
-        env:
-          GH_TOKEN: ${{ steps.route-token.outputs.token }}
-          RISK_ROUTE_AI_ONLY: ${{ vars.RISK_ROUTE_AI_ONLY }}
-          LOW_RISK_PR_CHAT_WEBHOOK_URL: ${{ secrets.LOW_RISK_PR_CHAT_WEBHOOK_URL }}
-          RISK_GRADE_RESULT: ${{ needs.risk-grade.result }}
-          TARGET_REPOSITORY: ${{ github.repository }}
-          TARGET_PR_NUMBER: ${{ needs.resolve-context.outputs.target_pr_number }}
-          REVIEWED_HEAD_SHA: >-
-            ${{ needs.ai-review-check-finish.outputs.published_head_sha
-            || needs.ai-review-check-start.outputs.head_sha }}
-          FINAL_VERDICT: >-
-            ${{ needs.resolve-context.outputs.review_override_actor == ''
-            && (needs.ai-review-check-finish.outputs.final_verdict
-            || needs.ai-review-check-start.outputs.reused_verdict) || 'overridden' }}
-        run: |
-          set -euo pipefail
-          python3 -m scripts.merge_risk.route_pr post \
-            --repo "$TARGET_REPOSITORY" \
-            --pr "$TARGET_PR_NUMBER" \
-            --head-sha "$REVIEWED_HEAD_SHA" \
-            --verdict "$FINAL_VERDICT"
 # yamllint enable rule:line-length
