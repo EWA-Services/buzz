@@ -604,6 +604,7 @@ jobs:
         # A failed selection leaves the slot empty, so the job uses CLAUDE_CODE_OAUTH_TOKEN as before.
         continue-on-error: true
         env:
+          AI_REVIEW_CLAUDE_MAX_UTILIZATION: ${{ vars.AI_REVIEW_CLAUDE_MAX_UTILIZATION }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
         run: python3 "${RUNNER_TEMP}/scripts/code_review/code_review_claude_token.py"
@@ -885,6 +886,7 @@ jobs:
         # A failed selection leaves the slot empty, so the admission check uses CLAUDE_CODE_OAUTH_TOKEN as before.
         continue-on-error: true
         env:
+          AI_REVIEW_CLAUDE_MAX_UTILIZATION: ${{ vars.AI_REVIEW_CLAUDE_MAX_UTILIZATION }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
         run: python3 .ewa-actions-shadow-helper/scripts/code_review/code_review_claude_token.py
