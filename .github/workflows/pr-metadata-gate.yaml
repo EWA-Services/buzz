@@ -1,91 +1,20 @@
 # This workflow file is synchronized from EWA-Services/EWA-Actions
 # Do not modify this file directly, all changes will be lost/overwritten
 ---
-name: PR Metadata Gate
+name: Not available in public repositories
 
 on:
-  pull_request:
-    types:
-      - opened
-      - edited
-      - reopened
-      - ready_for_review
-      - synchronize
-  issue_comment:
-    types: [created]
-  # Runs only from the default-branch workflow file and fires for every completed
-  # check run; the job filter below keeps only the finn-ai-coder review check.
-  check_run:
-    types: [completed]
+  workflow_dispatch: {}
 
 permissions: {}
 
 jobs:
-  release-only:
-    if: >-
-      vars.RELEASE_ONLY_SKIP == 'true' &&
-      github.event.pull_request.user.login == 'finn-devops' &&
-      startsWith(github.event.pull_request.head.ref, 'release-please--')
+  not-available:
+    name: Not available in public repositories
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      qualified: ${{ steps.classify.outputs.qualified }}
+    timeout-minutes: 5
     steps:
-      - name: Classify a release-only pull request
-        id: classify
-        uses: EWA-Services/EWA-Actions/.github/actions/release-only-classifier@main
-        with:
-          enabled: ${{ vars.RELEASE_ONLY_SKIP }}
-
-  metadata-gate:
-    # check_run fires for every app's check runs, and issue_comment fires for
-    # every comment. Skip all but the AI review check and AI review comments
-    # before calling the reusable workflow, which applies the exact rules.
-    needs: release-only
-    if: >-
-      ${{
-        !cancelled() && needs.release-only.outputs.qualified != 'true' &&
-        (
-          github.event_name == 'pull_request' ||
-          (
-            github.event_name == 'check_run' &&
-            github.event.check_run.name == 'finn-ai-coder / review' &&
-            github.event.check_run.app.slug == 'finn-ai-coder'
-          ) ||
-          (
-            github.event_name == 'issue_comment' &&
-            github.event.issue.pull_request != null &&
-            github.actor != 'finn-ai-coder[bot]' &&
-            (
-              contains(github.event.comment.body, 'direct-cli-review:codex') ||
-              contains(github.event.comment.body, 'finn-ai-coder-review-metadata') ||
-              contains(github.event.comment.body, 'Codex Review') ||
-              (
-                github.actor == 'finn-codex' &&
-                (
-                  contains(github.event.comment.body, 'Review posted on PR') ||
-                  contains(github.event.comment.body, 'What I checked') ||
-                  contains(github.event.comment.body, 'Inline comments added') ||
-                  contains(github.event.comment.body, 'inline PR review comment') ||
-                  contains(github.event.comment.body, 'I posted this as an inline')
-                )
-              )
-            )
-          )
-        )
-      }}
-    uses: EWA-Services/EWA-Actions/.github/workflows/shareable-pr-metadata-gate.yaml@main
-    permissions:
-      actions: write
-      checks: write
-      contents: read
-      issues: write
-      pull-requests: write
-    with:
-      actions_ref: main
-    secrets:
-      FINN_DEVOPS_PERSONAL_ACCESS_TOKEN: ${{ secrets.FINN_DEVOPS_PERSONAL_ACCESS_TOKEN }}
-      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
-      FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.FINN_AI_CODER_GITHUB_APP_PRIVATE_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Explain why this workflow does nothing
+        run: >-
+          echo "This EWA-Actions workflow needs organization secrets or
+          self-hosted runners, so public repositories do not run it."
