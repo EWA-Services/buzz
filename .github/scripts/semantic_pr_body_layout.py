@@ -213,27 +213,28 @@ def first_content_line(markdown):
     return ""
 
 
-def top_level_headings(markdown):
-    headings = []
-    in_fence = False
-    fence_char = ""
-    fence_len = 0
-    previous_heading_candidate = None
+def closes_fence(opening, marker):
+    char, length, suffix = marker
+    return char == opening[0] and length >= opening[1] and not suffix.strip()
 
+
+def visible_lines(markdown):
+    opening = None
     for line in strip_hidden_comments(markdown).splitlines():
         marker = fence_marker(line)
-        if marker:
-            char, length, suffix = marker
-            if not in_fence:
-                in_fence = True
-                fence_char = char
-                fence_len = length
-            elif char == fence_char and length >= fence_len and not suffix.strip():
-                in_fence = False
-                fence_char = ""
-                fence_len = 0
-            continue
+        in_fence = opening is not None or marker is not None
+        if marker and opening is None:
+            opening = marker
+        elif marker and closes_fence(opening, marker):
+            opening = None
+        yield line, in_fence
 
+
+def top_level_headings(markdown):
+    headings = []
+    previous_heading_candidate = None
+
+    for line, in_fence in visible_lines(markdown):
         if in_fence:
             continue
 
