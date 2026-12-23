@@ -113,6 +113,7 @@ jobs:
         continue-on-error: true
         with:
           github-token: ${{ github.token }}
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
       - name: Fail when title or description validation fails
         if: >-
