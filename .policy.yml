@@ -41,7 +41,7 @@ approval_rules:
         enabled: false
     requires:
       count: 1
-      users: [jai, poom, Sunn-y-Arora, vikastharyani32]
+      users: [jai, poom, shashank-finn, Sunn-y-Arora, vikastharyani32]
       conditions:
         has_valid_signatures: true
         has_status:
